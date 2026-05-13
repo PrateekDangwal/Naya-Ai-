@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Nyaya (न्याय) | AI Legal-Tech Platform</title>
+  <!-- Tailwind CSS + Google Fonts + Lucide CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            'sans': ['Inter', 'system-ui', 'Segoe UI', 'sans-serif'],
+          },
+          boxShadow: {
+            'soft': '0 10px 25px -5px rgba(0,0,0,0.05), 0 8px 10px -6px rgba(0,0,0,0.02)',
+            'card': '0 20px 35px -12px rgba(0,0,0,0.08)',
+          },
+          animation: {
+            'fade-in': 'fadeIn 0.3s ease-in-out',
+            'slide-up': 'slideUp 0.4s ease-out',
+            'pulse-ring': 'pulseRing 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+          },
+          keyframes: {
+            fadeIn: { '0%': { opacity: '0' }, '100%': { opacity: '1' } },
+            slideUp: { '0%': { transform: 'translateY(10px)', opacity: '0' }, '100%': { transform: 'translateY(0)', opacity: '1' } },
+            pulseRing: { '0%, 100%': { opacity: '1' }, '50%': { opacity: '0.5' } },
+          }
+        }
+      }
+    }
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body { background: #F8FAFC; font-family: 'Inter', sans-serif; transition: background-color 0.3s ease; }
+    .dark body { background: #0F172A; }
+    .glass-nav { backdrop-filter: blur(12px); background: rgba(255,255,255,0.85); border-bottom: 1px solid rgba(0,0,0,0.05); transition: all 0.3s ease; }
+    .dark .glass-nav { background: rgba(15,23,42,0.85); border-bottom-color: rgba(255,255,255,0.1); }
+    .card-hover { transition: all 0.2s ease; }
+    .card-hover:hover { transform: translateY(-4px); box-shadow: 0 25px 40px -12px rgba(0,0,0,0.15); }
+    .toast-notify { animation: fadeSlide 0.3s ease forwards; }
+    @keyframes fadeSlide { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+    .sidebar-transition { transition: transform 0.3s ease; }
+    .notification-badge { animation: pulseRing 1.5s infinite; }
+  </style>
+</head>
+<body class="antialiased dark:bg-gray-900">
+
+<div id="root"></div>
+
+<script>
+  // ---------------------------- MOCK API DATA ---------------------------------
+  const LAW_API = {
+    "harassment": [
+      { title: "Article 21", desc: "Right to life and personal liberty — protects against harassment by state/private individuals." },
+      { title: "IPC 354", desc: "Assault or criminal force to woman with intent to outrage modesty." },
+      { title: "IPC 506", desc: "Punishment for criminal intimidation." }
+    ],
+    "default": [
+      { title: "Article 14", desc: "Equality before law." },
+      { title: "Article 21", desc: "Protection of life and personal liberty." },
+      { title: "CrPC 154", desc: "Information in cognizable offences (FIR)." }
+    ]
+  };
+
+  const LAWYERS_MOCK = [
+    { id: 1, name: "Adv. Meera Reddy", specialization: "Criminal", experience: 12, verified: true, rating: 4.9, image: "👩‍⚖️" },
+    { id: 2, name: "Rohan Khanna", specialization: "Cyber", experience: 8, verified: true, rating: 4.8, image: "👨‍💻" },
+    { id: 3, name: "Swati Nair", specialization: "Civil", experience: 15, verified: true, rating: 4.95, image: "⚖️" },
+    { id: 4, name: "Amit Singh", specialization: "Criminal", experience: 6, verified: false, rating: 4.2, image: "👨‍⚖️" },
+    { id: 5, name: "Priya Iyer", specialization: "Cyber", experience: 9, verified: true, rating: 4.7, image: "💻" },
+  ];
+
+  const LEGAL_AID = [
+    { name: "NALSA", category: "National Legal Services", state: "All India", contact: "15100" },
+    { name: "Human Rights Law Network", category: "NGO", state: "Delhi", contact: "hrln.org" },
+    { name: "Kerala Legal Aid", category: "State Legal Aid", state: "Kerala", contact: "kelsa.kerala.gov.in" }
+  ];
+
+  // ---------------------------- AUTHENTICATION SYSTEM ----------------------------
+  let currentUser = JSON.parse(localStorage.getItem('nyaya_current_user') || 'null');
+  let users = JSON.parse(localStorage.getItem('nyaya_users') || '[]');
+  
+  // Initialize default admin if no users exist
+  if (users.length === 0) {
+    users = [
+      { id: 1, name: "Admin User", email: "admin@nyaya.com", password: btoa("admin123"), role: "admin", createdAt: new Date().toISOString(), avatar: "👨‍💼" },
+      { id: 2, name: "Test User", email: "user@nyaya.com", password: btoa("user123"), role: "user", createdAt: new Date().toISOString(), avatar: "👤" }
+    ];
+    localStorage.setItem('nyaya_users', JSON.stringify(users));
+  }
+
+  // Helper functions
+  function hashPassword(password) { return btoa(password); }
+  function verifyPassword(password, hash) { return btoa(password) === hash; }
+  
+  function showToast(message, type = "success") {
+    let toastDiv = document.getElementById("toast-root");
+    if (!toastDiv) { toastDiv = document.createElement("div"); toastDiv.id = "toast-root"; toastDiv.className = "fixed top-5 right-5 z-50 flex flex-col gap-2"; document.body.appendChild(toastDiv); }
+    const toast = document.createElement("div");
+    const bgColor = type === 'success' ? 'border-green-500 bg-green-50 dark:bg-green-900/20' : type === 'error' ? 'border-red-500 bg-red-50 dark:bg-red-900/20' : 'border-amber-500 bg-amber-50 dark:bg-amber-900/20';
+    toast.className = `toast-notify ${bgColor} rounded-xl shadow-lg px-5 py-3 flex items-center gap-2 border-l-4 text-gray-800 dark:text-gray-200 text-sm font-medium`;
+    toast.innerHTML = `<span>${type === 'success' ? '✅' : type === 'error' ? '❌' : '⚠️'}</span> ${message}`;
+    toastDiv.appendChild(toast);
+    setTimeout(() => { toast.remove(); }, 3000);
+  }
+
+  function addNotification(userId, message, type = "info") {
+    const notifications = JSON.parse(localStorage.getItem(`notifications_${userId}`) || '[]');
+    notifications.unshift({ id: Date.now(), message, type, read: false, timestamp: new Date().toISOString() });
+    localStorage.setItem(`notifications_${userId}`, JSON.stringify(notifications.slice(0, 50)));
+    if (currentUser && currentUser.id === userId) render();
+  }
+
+  function logout() {
+    localStorage.removeItem('nyaya_current_user');
+    currentUser = null;
+    showToast("Logged out successfully", "success");
+    render();
+  }
+
+  // ---------------------------- UI State ---------------------------------
+  let currentPage = "home";
+  let chatMessages = [{ role: "ai", content: "Namaste! I'm Nyaya AI. Describe your legal issue in simple words, I'll explain your rights and relevant laws." }];
+  let complaintStep = 1;
+  let complaintData = { description: "", evidenceFiles: [], fullName: "", phone: "" };
+  let lang = "en";
+  let showNotifications = false;
+  let showMobileSidebar = false;
+  let darkMode = localStorage.getItem('darkMode') === 'true';
+  if (darkMode) document.documentElement.classList.add('dark');
+
+  // Admin state
+  let adminSearchTerm = "";
+  let adminFilterRole = "";
+  
+  // Chat state
+  let chatUsers = [
+    { id: 2, name: "Test User", avatar: "👤", online: true, lastSeen: new Date() },
+    { id: 1, name: "Admin User", avatar: "👨‍💼", online: true, lastSeen: new Date() }
+  ];
+  let activeChatUser = null;
+  let messages = JSON.parse(localStorage.getItem('nyaya_messages') || '[]');
+
+  function sendMessage(receiverId, text) {
+    if (!text.trim() || !currentUser) return;
+    messages.push({
+      id: Date.now(),
+      from: currentUser.id,
+      to: receiverId,
+      text: text,
+      timestamp: new Date().toISOString(),
+      read: false
+    });
+    localStorage.setItem('nyaya_messages', JSON.stringify(messages));
+    addNotification(receiverId, `New message from ${currentUser.name}`, "info");
+    render();
+  }
+
+  const t = (en, hi) => lang === "en" ? en : hi;
+
+  function render() {
+    const root = document.getElementById("root");
+    if (!currentUser) {
+      root.innerHTML = renderAuthPage();
+      attachAuthEvents();
+      if (darkMode) document.documentElement.classList.add('dark');
+      else document.documentElement.classList.remove('dark');
+      lucide.createIcons();
+      return;
+    }
+    
+    root.innerHTML = `
+      <div class="min-h-screen flex flex-col">
+        <nav class="glass-nav sticky top-0 z-40 px-4 sm:px-8 py-3 flex justify-between items-center shadow-sm">
+          <div class="flex items-center gap-2 cursor-pointer" data-nav="home">
+            <span class="text-2xl font-bold text-[#1A365D] dark:text-white">Nyaya</span>
+            <span class="text-sm font-medium text-gray-600 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 px-2 py-0.5 rounded-full">न्याय</span>
+          </div>
+          <div class="hidden md:flex gap-6 text-gray-700 dark:text-gray-200 font-medium">
+            <a href="#" data-nav="home" class="hover:text-[#059669] transition">Home</a>
+            <a href="#" data-nav="assistant" class="hover:text-[#059669] transition">Assistant</a>
+            <a href="#" data-nav="complaint" class="hover:text-[#059669] transition">Complaint</a>
+            <a href="#" data-nav="lawyers" class="hover:text-[#059669] transition">Lawyers</a>
+            <a href="#" data-nav="report" class="hover:text-[#F59E0B] transition">Report</a>
+            <a href="#" data-nav="dashboard" class="hover:text-[#059669] transition">Dashboard</a>
+            ${currentUser.role === 'admin' ? '<a href="#" data-nav="admin" class="hover:text-[#F59E0B] transition">Admin</a>' : ''}
+          </div>
+          <div class="flex items-center gap-3">
+            <button id="darkModeToggle" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition">${darkMode ? '☀️' : '🌙'}</button>
+            <div class="relative">
+              <button id="notificationBell" class="relative p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition">
+                🔔
+                ${getUnreadCount() > 0 ? `<span class="absolute top-0 right-0 w-2 h-2 bg-red-500 rounded-full notification-badge"></span>` : ''}
+              </button>
+              ${showNotifications ? renderNotificationDropdown() : ''}
+            </div>
+            <div class="flex gap-1 text-sm font-semibold bg-gray-100 dark:bg-gray-700 p-1 rounded-full">
+              <button class="lang-btn px-3 py-1 rounded-full ${lang === 'en' ? 'bg-white dark:bg-gray-600 shadow text-[#1A365D] dark:text-white' : 'text-gray-500 dark:text-gray-300'}" data-lang="en">EN</button>
+              <button class="lang-btn px-3 py-1 rounded-full ${lang === 'hi' ? 'bg-white dark:bg-gray-600 shadow text-[#1A365D] dark:text-white' : 'text-gray-500 dark:text-gray-300'}" data-lang="hi">हिंदी</button>
+            </div>
+            <div class="relative">
+              <button id="userMenuBtn" class="flex items-center gap-2 p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700">
+                <span class="text-xl">${currentUser.avatar || '👤'}</span>
+                <span class="hidden sm:inline text-sm font-medium">${currentUser.name}</span>
+              </button>
+              <div id="userMenu" class="hidden absolute right-0 mt-2 w-48 bg-white dark:bg-gray-800 rounded-xl shadow-lg py-2 z-50">
+                <button data-nav="dashboard" class="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700">📊 Dashboard</button>
+                <button id="logoutBtn" class="w-full text-left px-4 py-2 hover:bg-gray-100 dark:hover:bg-gray-700 text-red-600">🚪 Logout</button>
+              </div>
+            </div>
+            <button class="md:hidden text-gray-700 dark:text-gray-200" id="mobileMenuBtn">☰</button>
+          </div>
+        </nav>
+
+        <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 md:py-10">
+          ${renderPage()}
+        </main>
+
+        <footer class="border-t bg-white/70 dark:bg-gray-800/70 text-center py-6 text-gray-500 dark:text-gray-400 text-sm">
+          <p>© Nyaya (न्याय) — Empowering citizen rights with AI. Not a substitute for legal advice.</p>
+        </footer>
+      </div>
+    `;
+
+    attachGlobalEvents();
+    attachPageSpecificEvents();
+    lucide.createIcons();
+    if (darkMode) document.documentElement.classList.add('dark');
+    else document.documentElement.classList.remove('dark');
+  }
+
+  function getUnreadCount() {
+    const notifications = JSON.parse(localStorage.getItem(`notifications_${currentUser?.id}`) || '[]');
+    return notifications.filter(n => !n.read).length;
+  }
+
+  function renderNotificationDropdown() {
+    const notifications = JSON.parse(localStorage.getItem(`notifications_${currentUser?.id}`) || '[]');
+    return `
+      <div class="absolute right-0 mt-2 w-80 bg-white dark:bg-gray-800 rounded-xl shadow-xl z-50 max-h-96 overflow-y-auto">
+        <div class="p-3 border-b dark:border-gray-700 font-semibold">Notifications</div>
+        ${notifications.length === 0 ? '<div class="p-4 text-center text-gray-500">No notifications</div>' : 
+          notifications.slice(0, 10).map(n => `
+            <div class="p-3 border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700 cursor-pointer notification-item" data-id="${n.id}">
+              <div class="flex items-start gap-2">
+                <span>${n.type === 'error' ? '⚠️' : n.type === 'success' ? '✅' : 'ℹ️'}</span>
+                <div class="flex-1">
+                  <p class="text-sm ${!n.read ? 'font-semibold' : ''}">${n.message}</p>
+                  <p class="text-xs text-gray-500 mt-1">${new Date(n.timestamp).toLocaleString()}</p>
+                </div>
+                ${!n.read ? '<div class="w-2 h-2 bg-blue-500 rounded-full mt-2"></div>' : ''}
+              </div>
+            </div>
+          `).join('')}
+        <div class="p-2 text-center">
+          <button id="markAllRead" class="text-xs text-[#059669] hover:underline">Mark all as read</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAuthPage() {
+    return `
+      <div class="min-h-screen flex items-center justify-center px-4 py-12 bg-gradient-to-br from-gray-50 to-gray-100 dark:from-gray-900 dark:to-gray-800">
+        <div class="max-w-md w-full bg-white dark:bg-gray-800 rounded-2xl shadow-card p-8 animate-slide-up">
+          <div class="text-center mb-8">
+            <div class="text-4xl mb-2">⚖️</div>
+            <h2 class="text-2xl font-bold text-[#1A365D] dark:text-white">Nyaya (न्याय)</h2>
+            <p class="text-gray-500 dark:text-gray-400 mt-2">Sign in to access legal aid</p>
+          </div>
+          <div class="flex gap-2 mb-6">
+            <button id="showLoginBtn" class="flex-1 py-2 rounded-lg font-semibold bg-[#1A365D] text-white">Login</button>
+            <button id="showSignupBtn" class="flex-1 py-2 rounded-lg font-semibold bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300">Sign Up</button>
+          </div>
+          <div id="authFormContainer">
+            ${renderLoginForm()}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderLoginForm() {
+    return `
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Email</label>
+          <input type="email" id="loginEmail" required class="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 focus:ring-2 focus:ring-[#059669]">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Password</label>
+          <input type="password" id="loginPassword" required class="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600 focus:ring-2 focus:ring-[#059669]">
+        </div>
+        <button type="submit" class="w-full bg-[#1A365D] text-white py-2 rounded-lg font-semibold hover:bg-[#0f2a4a] transition">Login</button>
+      </form>
+    `;
+  }
+
+  function renderSignupForm() {
+    return `
+      <form id="signupForm" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Full Name</label>
+          <input type="text" id="signupName" required class="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Email</label>
+          <input type="email" id="signupEmail" required class="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Password</label>
+          <input type="password" id="signupPassword" required class="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Confirm Password</label>
+          <input type="password" id="signupConfirmPassword" required class="w-full px-4 py-2 border rounded-lg dark:bg-gray-700 dark:border-gray-600">
+        </div>
+        <button type="submit" class="w-full bg-[#059669] text-white py-2 rounded-lg font-semibold hover:bg-[#047857] transition">Create Account</button>
+      </form>
+    `;
+  }
+
+  function attachAuthEvents() {
+    document.getElementById('showLoginBtn')?.addEventListener('click', () => {
+      document.getElementById('authFormContainer').innerHTML = renderLoginForm();
+      document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
+    });
+    document.getElementById('showSignupBtn')?.addEventListener('click', () => {
+      document.getElementById('authFormContainer').innerHTML = renderSignupForm();
+      document.getElementById('signupForm')?.addEventListener('submit', handleSignup);
+    });
+    document.getElementById('loginForm')?.addEventListener('submit', handleLogin);
+  }
+
+  function handleLogin(e) {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value;
+    const password = document.getElementById('loginPassword').value;
+    const user = users.find(u => u.email === email && verifyPassword(password, u.password));
+    if (user) {
+      currentUser = { ...user, password: undefined };
+      localStorage.setItem('nyaya_current_user', JSON.stringify(currentUser));
+      addNotification(user.id, `Welcome back, ${user.name}!`, "success");
+      showToast("Login successful!", "success");
+      render();
+    } else {
+      showToast("Invalid email or password", "error");
+    }
+  }
+
+  function handleSignup(e) {
+    e.preventDefault();
+    const name = document.getElementById('signupName').value;
+    const email = document.getElementById('signupEmail').value;
+    const password = document.getElementById('signupPassword').value;
+    const confirm = document.getElementById('signupConfirmPassword').value;
+    
+    if (users.find(u => u.email === email)) {
+      showToast("Email already exists", "error");
+      return;
+    }
+    if (password !== confirm) {
+      showToast("Passwords do not match", "error");
+      return;
+    }
+    if (password.length < 6) {
+      showToast("Password must be at least 6 characters", "error");
+      return;
+    }
+    
+    const newUser = {
+      id: users.length + 1,
+      name,
+      email,
+      password: hashPassword(password),
+      role: "user",
+      createdAt: new Date().toISOString(),
+      avatar: "👤"
+    };
+    users.push(newUser);
+    localStorage.setItem('nyaya_users', JSON.stringify(users));
+    currentUser = { ...newUser, password: undefined };
+    localStorage.setItem('nyaya_current_user', JSON.stringify(currentUser));
+    addNotification(newUser.id, "Welcome to Nyaya! Your account has been created.", "success");
+    showToast("Account created successfully!", "success");
+    render();
+  }
+
+  function renderPage() {
+    if (currentPage === "home") return renderHome();
+    if (currentPage === "assistant") return renderAssistant();
+    if (currentPage === "complaint") return renderComplaintGenerator();
+    if (currentPage === "lawyers") return renderLawyers();
+    if (currentPage === "report") return renderMisconductReport();
+    if (currentPage === "dashboard") return renderUserDashboard();
+    if (currentPage === "admin" && currentUser?.role === 'admin') return renderAdminPanel();
+    return renderHome();
+  }
+
+  function renderUserDashboard() {
+    const userNotifications = JSON.parse(localStorage.getItem(`notifications_${currentUser.id}`) || '[]');
+    return `
+      <div class="flex flex-col lg:flex-row gap-6">
+        <div class="lg:w-80">
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6 sticky top-24">
+            <div class="text-center">
+              <div class="text-5xl mb-3">${currentUser.avatar || '👤'}</div>
+              <h3 class="text-xl font-bold">${currentUser.name}</h3>
+              <p class="text-gray-500 dark:text-gray-400 text-sm">${currentUser.email}</p>
+              <p class="text-xs mt-2 px-2 py-1 bg-gray-100 dark:bg-gray-700 rounded-full inline-block">${currentUser.role === 'admin' ? 'Administrator' : 'Citizen'}</p>
+            </div>
+            <div class="mt-6 pt-6 border-t dark:border-gray-700">
+              <div class="flex justify-between text-sm">
+                <span class="text-gray-500">Member since</span>
+                <span>${new Date(currentUser.createdAt).toLocaleDateString()}</span>
+              </div>
+            </div>
+            <div class="mt-4">
+              <button data-nav="assistant" class="w-full bg-[#059669] text-white py-2 rounded-lg font-semibold">💬 Get Legal Help</button>
+            </div>
+          </div>
+        </div>
+        <div class="flex-1 space-y-6">
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
+            <h3 class="text-lg font-semibold mb-4">📊 Recent Activity</h3>
+            <div class="space-y-3">
+              <div class="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                <span>⚖️</span>
+                <div class="flex-1">
+                  <p class="text-sm font-medium">Legal Assistant Consultation</p>
+                  <p class="text-xs text-gray-500">Asked about legal rights</p>
+                </div>
+                <span class="text-xs text-gray-400">Today</span>
+              </div>
+              <div class="flex items-center gap-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                <span>📄</span>
+                <div class="flex-1">
+                  <p class="text-sm font-medium">Generated Complaint Draft</p>
+                  <p class="text-xs text-gray-500">FIR-style complaint created</p>
+                </div>
+                <span class="text-xs text-gray-400">Yesterday</span>
+              </div>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
+            <h3 class="text-lg font-semibold mb-4">🔔 Recent Notifications</h3>
+            <div class="space-y-2">
+              ${userNotifications.slice(0, 5).map(n => `
+                <div class="p-3 border-b dark:border-gray-700">
+                  <p class="text-sm">${n.message}</p>
+                  <p class="text-xs text-gray-500 mt-1">${new Date(n.timestamp).toLocaleString()}</p>
+                </div>
+              `).join('') || '<p class="text-gray-500 text-center">No notifications yet</p>'}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderAdminPanel() {
+    const filteredUsers = users.filter(u => 
+      u.name.toLowerCase().includes(adminSearchTerm.toLowerCase()) || 
+      u.email.toLowerCase().includes(adminSearchTerm.toLowerCase())
+    );
+    return `
+      <div class="space-y-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
+            <div class="flex items-center justify-between">
+              <div><p class="text-gray-500">Total Users</p><p class="text-3xl font-bold">${users.length}</p></div>
+              <span class="text-3xl">👥</span>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
+            <div class="flex items-center justify-between">
+              <div><p class="text-gray-500">Active Today</p><p class="text-3xl font-bold">${Math.floor(users.length * 0.7)}</p></div>
+              <span class="text-3xl">✅</span>
+            </div>
+          </div>
+          <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
+            <div class="flex items-center justify-between">
+              <div><p class="text-gray-500">Legal Queries</p><p class="text-3xl font-bold">42</p></div>
+              <span class="text-3xl">⚖️</span>
+            </div>
+          </div>
+        </div>
+        
+        <div class="bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6">
+          <div class="flex flex-wrap justify-between items-center gap-4 mb-6">
+            <h3 class="text-xl font-bold">User Management</h3>
+            <button id="addUserBtn" class="bg-[#059669] text-white px-4 py-2 rounded-lg">+ Add User</button>
+          </div>
+          <div class="flex gap-4 mb-4">
+            <input type="text" id="adminSearch" placeholder="Search users..." class="flex-1 px-4 py-2 border rounded-lg dark:bg-gray-700">
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-gray-50 dark:bg-gray-700">
+                <tr><th class="p-3 text-left">User</th><th class="p-3 text-left">Email</th><th class="p-3 text-left">Role</th><th class="p-3 text-left">Joined</th><th class="p-3 text-left">Actions</th></tr>
+              </thead>
+              <tbody>
+                ${filteredUsers.map(u => `
+                  <tr class="border-b dark:border-gray-700">
+                    <td class="p-3"><div class="flex items-center gap-2"><span>${u.avatar || '👤'}</span>${u.name}</div></td>
+                    <td class="p-3">${u.email}</td>
+                    <td class="p-3"><span class="px-2 py-1 rounded-full text-xs ${u.role === 'admin' ? 'bg-amber-100 text-amber-700' : 'bg-blue-100 text-blue-700'}">${u.role}</span></td>
+                    <td class="p-3">${new Date(u.createdAt).toLocaleDateString()}</td>
+                    <td class="p-3"><button class="delete-user text-red-600 hover:text-red-800" data-id="${u.id}">Delete</button></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderHome() { return `<div class="animate-fade-in"><div class="text-center max-w-3xl mx-auto mb-12"><h1 class="text-4xl md:text-5xl font-bold tracking-tight text-[#1A365D] dark:text-white">${t("Understand Your Rights. Take Action Instantly.", "अपने अधिकारों को समझें। तुरंत कार्रवाई करें।")}</h1><p class="text-gray-500 dark:text-gray-400 text-lg mt-4">${t("AI-powered legal help for every citizen", "हर नागरिक के लिए AI-संचालित कानूनी सहायता")}</p></div><div class="grid grid-cols-1 md:grid-cols-3 gap-6 mt-8">${featureCard("💬", t("AI Assistant", "एआई सहायक"), t("Chat & understand your legal position instantly.", "तुरंत कानूनी स्थिति समझें।"), "assistant")}${featureCard("📄", t("File Complaint", "शिकायत दर्ज करें"), t("Generate formal complaint/FIR draft.", "औपचारिक शिकायत/एफआईआर ड्राफ्ट बनाएं।"), "complaint")}${featureCard("👨‍⚖️", t("Find Lawyer", "वकील खोजें"), t("Connect with verified lawyers near you.", "वेरिफाइड वकीलों से जुड़ें।"), "lawyers")}</div></div>`; }
+  function featureCard(icon, title, desc, navLink) { return `<div class="bg-white dark:bg-gray-800 rounded-xl shadow-soft p-6 card-hover cursor-pointer" data-nav="${navLink}"><div class="text-3xl mb-3">${icon}</div><h3 class="text-xl font-semibold text-[#1A365D] dark:text-white">${title}</h3><p class="text-gray-500 dark:text-gray-400 mt-2">${desc}</p></div>`; }
+  function renderAssistant() { return `<div class="flex flex-col lg:flex-row gap-6 h-[70vh]"><div class="flex-1 bg-white dark:bg-gray-800 rounded-2xl shadow-card flex flex-col overflow-hidden"><div class="p-4 border-b dark:border-gray-700 font-semibold">🤖 Nyaya Legal Assistant</div><div class="flex-1 overflow-y-auto p-4" id="chatMessages">${chatMessages.map(msg => `<div class="flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'} mb-4"><div class="max-w-[80%] ${msg.role === 'user' ? 'bg-[#059669] text-white rounded-2xl rounded-tr-sm' : 'bg-gray-100 dark:bg-gray-700 text-gray-800 dark:text-gray-200 rounded-2xl rounded-tl-sm'} px-4 py-3 shadow-sm">${msg.content}</div></div>`).join('')}</div><div class="p-3 border-t dark:border-gray-700 flex gap-2"><input type="text" id="chatInput" placeholder="${t("Ask me about your legal rights...", "अपने कानूनी अधिकारों के बारे में पूछें...")}" class="flex-1 border dark:border-gray-600 dark:bg-gray-700 rounded-xl px-4 py-2"><button id="sendChatBtn" class="bg-[#1A365D] text-white px-5 rounded-xl">➤</button></div></div><div class="lg:w-80 bg-white dark:bg-gray-800 rounded-2xl shadow-card p-4 overflow-y-auto"><h3 class="font-bold flex gap-1">⚖️ ${t("Relevant Laws", "प्रासंगिक कानून")}</h3><div id="lawSuggestions" class="mt-3 space-y-3"></div></div></div>`; }
+  function renderComplaintGenerator() { return `<div class="max-w-2xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6"><div class="mb-6"><div class="h-2 bg-gray-200 rounded-full"><div class="h-2 bg-[#059669] rounded-full transition-all" style="width: ${(complaintStep/3)*100}%"></div></div></div><div><h2 class="text-xl font-semibold">Step ${complaintStep}: ${complaintStep===1?"Describe problem":complaintStep===2?"Upload Evidence":"Personal Details"}</h2><textarea id="complaintDesc" rows="4" class="w-full border rounded-xl mt-3 p-3 dark:bg-gray-700"></textarea><button id="nextStep1" class="mt-5 bg-[#1A365D] text-white px-6 py-2 rounded-xl">Next</button></div></div>`; }
+  function renderLawyers() { return `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">${LAWYERS_MOCK.map(l => `<div class="bg-white dark:bg-gray-800 rounded-xl shadow-soft p-5"><div class="flex items-start justify-between"><div><div class="text-3xl">${l.image}</div><h3 class="font-bold">${l.name}</h3><p class="text-sm text-[#059669]">${l.specialization}</p><div class="flex items-center gap-1 mt-1">${'⭐'.repeat(Math.floor(l.rating))}</div></div>${l.verified?'<span class="bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full">✓ Verified</span>':''}</div><p class="text-gray-500 text-sm mt-2">${l.experience}+ years</p><div class="flex gap-2 mt-4"><button class="text-[#1A365D] border border-[#1A365D] rounded-lg px-3 py-1 text-sm">View Profile</button><button class="bg-[#059669] text-white rounded-lg px-3 py-1 text-sm">Book Now</button></div></div>`).join('')}</div>`; }
+  function renderMisconductReport() { return `<div class="max-w-2xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow-card p-6 border-t-8 border-[#F59E0B]"><h2 class="text-2xl font-bold text-[#F59E0B]">⚠️ Report Misconduct</h2><div class="mt-4"><select class="w-full border p-2 rounded-xl dark:bg-gray-700"><option>Police</option><option>Government Official</option></select><input type="file" class="mt-3 w-full border p-2 rounded-xl"><button class="mt-4 bg-red-600 text-white px-5 py-2 rounded-xl w-full font-semibold">🚨 Direct Escalation</button></div></div>`; }
+
+  function attachGlobalEvents() {
+    document.querySelectorAll("[data-nav]").forEach(el => el.addEventListener("click", (e) => { e.preventDefault(); currentPage = el.getAttribute("data-nav"); render(); }));
+    document.querySelectorAll(".lang-btn").forEach(btn => btn.addEventListener("click", () => { lang = btn.getAttribute("data-lang"); render(); }));
+    document.getElementById("darkModeToggle")?.addEventListener("click", () => { darkMode = !darkMode; localStorage.setItem('darkMode', darkMode); document.documentElement.classList.toggle('dark'); render(); });
+    document.getElementById("notificationBell")?.addEventListener("click", () => { showNotifications = !showNotifications; render(); });
+    document.getElementById("userMenuBtn")?.addEventListener("click", (e) => { const menu = document.getElementById("userMenu"); menu.classList.toggle("hidden"); e.stopPropagation(); });
+    document.getElementById("logoutBtn")?.addEventListener("click", logout);
+    document.addEventListener("click", () => { document.getElementById("userMenu")?.classList.add("hidden"); showNotifications = false; });
+    document.getElementById("markAllRead")?.addEventListener("click", () => { const notifications = JSON.parse(localStorage.getItem(`notifications_${currentUser.id}`) || '[]'); notifications.forEach(n => n.read = true); localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(notifications)); render(); });
+    document.querySelectorAll(".notification-item")?.forEach(el => el.addEventListener("click", (e) => { const id = parseInt(el.dataset.id); const notifications = JSON.parse(localStorage.getItem(`notifications_${currentUser.id}`) || '[]'); const n = notifications.find(n => n.id === id); if(n) n.read = true; localStorage.setItem(`notifications_${currentUser.id}`, JSON.stringify(notifications)); render(); }));
+  }
+  function attachPageSpecificEvents() {
+    if (currentPage === "assistant") { document.getElementById("sendChatBtn")?.addEventListener("click", () => { const input = document.getElementById("chatInput"); if(input.value.trim()) { chatMessages.push({ role: "user", content: input.value }); chatMessages.push({ role: "ai", content: "Based on your query, you have rights under Article 21. File an FIR at your local police station." }); render(); } }); }
+    if (currentPage === "complaint") { document.getElementById("nextStep1")?.addEventListener("click", () => { complaintStep++; render(); }); }
+    if (currentPage === "admin" && currentUser?.role === 'admin') { document.getElementById("adminSearch")?.addEventListener("input", (e) => { adminSearchTerm = e.target.value; render(); }); document.querySelectorAll(".delete-user").forEach(btn => btn.addEventListener("click", (e) => { const id = parseInt(btn.dataset.id); users = users.filter(u => u.id !== id); localStorage.setItem('nyaya_users', JSON.stringify(users)); render(); showToast("User deleted", "success"); })); }
+  }
+
+  render();
+</script>
+</body>
+</html>
